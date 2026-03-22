@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="ja" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FIREシミュレーション</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: { DEFAULT: '#0f1419', card: '#161d27', border: '#243041' },
+            accent: { cyan: '#22d3ee', violet: '#a78bfa', rose: '#fb7185', amber: '#fbbf24' }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+    body { font-family: 'IBM Plex Sans JP', system-ui, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    input[type="number"]::-webkit-inner-spin-button { opacity: .6; }
+    .card-section { border-radius: 0.75rem; border-width: 1px; padding: 1rem; }
+    .input-man::placeholder { color: #94a3b8; font-size: 0.7rem; }
+  </style>
+</head>
+<body class="h-full bg-slate-100 text-slate-900 dark:bg-surface dark:text-slate-100 antialiased transition-colors">
+  <div id="app" class="min-h-full flex flex-col">
+    <header class="shrink-0 border-b border-slate-200 dark:border-surface-border bg-white/80 dark:bg-surface-card/90 backdrop-blur px-4 py-3 flex items-center justify-between gap-4">
+      <h1 class="text-lg font-bold tracking-tight">FIREシミュレーション</h1>
+      <button type="button" id="themeToggle" class="rounded-lg border border-slate-200 dark:border-surface-border px-3 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-surface-border transition shrink-0">
+        <span id="themeLabel">ダーク</span>
+      </button>
+    </header>
+
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0 min-w-0">
+      <aside class="w-full lg:max-w-lg lg:shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-surface-border bg-white dark:bg-surface-card overflow-y-auto max-h-[55vh] lg:max-h-none">
+        <div class="p-4 space-y-4 pb-24">
+          <section class="card-section border-slate-200 dark:border-surface-border bg-slate-50/80 dark:bg-surface/60">
+            <h2 class="text-sm font-bold text-cyan-600 dark:text-accent-cyan mb-3">基本・資産（単位：万円）</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="col-span-2 sm:col-span-1"><span class="text-xs text-slate-500">現在の年齢</span>
+                <input type="number" id="currentAge" value="42" min="18" max="80" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="col-span-2 sm:col-span-1"><span class="text-xs text-slate-500">リタイア予定年齢</span>
+                <input type="number" id="retireAge" value="55" min="30" max="85" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="col-span-2 sm:col-span-1"><span class="text-xs text-slate-500">特定口座残高（万円）</span>
+                <input type="number" id="taxableBalMan" value="2500" step="10" placeholder="例：2500" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="col-span-2 sm:col-span-1"><span class="text-xs text-slate-500">NISA口座残高（万円）</span>
+                <input type="number" id="nisaBalMan" value="1200" step="10" placeholder="例：1200" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="col-span-2"><span class="text-xs text-slate-500">想定運用利回り（年利 %）</span>
+                <input type="number" id="returnRate" value="4" step="0.1" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+            </div>
+          </section>
+
+          <section class="card-section border-violet-200 dark:border-violet-900/50 bg-violet-50/50 dark:bg-violet-950/20">
+            <h2 class="text-sm font-bold text-violet-700 dark:text-accent-violet mb-1">現役（単位：万円／年 ほか）</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2">会社勤め期間の額面・手取り。天引き分は支出グラフに計上しません。</p>
+            <div class="space-y-3">
+              <label class="block"><span class="text-xs text-slate-500">年間収入（額面・万円）</span>
+                <input type="number" id="workGrossMan" value="800" step="10" placeholder="万円" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="block"><span class="text-xs text-slate-500">年間収入（手取り・万円）</span>
+                <input type="number" id="workTakeHomeMan" value="600" step="10" placeholder="万円" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="block"><span class="text-xs text-slate-500">想定賃上げ率（年 %・手取り・額面に適用）</span>
+                <input type="number" id="wageGrowth" value="1.5" step="0.1" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <p class="text-[11px]"><a href="https://www.chusho.meti.go.jp/pamflet/hakusyo/2025/chusho/b1_1_7.html" target="_blank" rel="noopener noreferrer" class="text-violet-600 dark:text-violet-400 underline">中小企業白書（賃上げの参考）</a></p>
+              <label class="block"><span class="text-xs text-slate-500">年間支出・生活費（住居・教育・娯楽除く・万円）</span>
+                <input type="number" id="workLivingBaseMan" value="180" step="10" placeholder="万円" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <div class="pt-1 border-t border-violet-100 dark:border-surface-border space-y-2">
+                <label class="block"><span class="text-xs text-slate-500">退職金 受取額（万円・一時金）</span>
+                  <input type="number" id="severanceMan" value="1500" step="50" placeholder="0で無効" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+                </label>
+                <label class="block"><span class="text-xs text-slate-500">退職金 受取年齢</span>
+                  <input type="number" id="severanceAge" value="55" min="18" max="100" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+                </label>
+                <p class="text-[10px] text-slate-500">受取年に特定口座へ一度だけ加算。収入内訳グラフにも反映します。</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="card-section border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/15">
+            <h2 class="text-sm font-bold text-emerald-700 dark:text-emerald-400 mb-1">引退後（FIRE後）（単位：万円／年）</h2>
+            <p class="text-[11px] text-slate-600 dark:text-slate-400 mb-2">※額面を入力すると、税・社保（天引き分）を差し引いた<strong>推定手取り</strong>を自動計算します。</p>
+            <div class="space-y-3">
+              <label class="block"><span class="text-xs text-slate-500">年間収入（額面・万円）</span>
+                <input type="number" id="retireGrossMan" value="120" step="5" placeholder="万円" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <p class="text-sm mono font-medium text-emerald-700 dark:text-emerald-300" id="retireTakeHomePreview">推定年間手取り：— 万円</p>
+              <label class="block"><span class="text-xs text-slate-500">完全退職年齢（この年以降は引退後の額面収入＝0）</span>
+                <input type="number" id="fullRetireAge" value="70" min="30" max="100" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="block"><span class="text-xs text-slate-500">年間支出・生活費（住居・教育・娯楽除く・万円）</span>
+                <input type="number" id="retireLivingBaseMan" value="180" step="10" placeholder="万円" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="empIns" class="rounded border-slate-300 dark:border-surface-border" />
+                <span class="text-sm">週20時間以上勤務（雇用保険0.6%・厚生期間の加算に使用）</span>
+              </label>
+              <label class="block"><span class="text-xs text-slate-500">引退後の厚生年金加入見込み年数（年・0のときは下記チェック時に「完全退職−リタイア」で自動）</span>
+                <input type="number" id="postRetireEmpYears" value="0" min="0" max="40" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+            </div>
+          </section>
+
+          <section class="card-section border-amber-200 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/15">
+            <h2 class="text-sm font-bold text-amber-800 dark:text-accent-amber mb-1">住居費（万円／年・現在価値）</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">最大3区間。重複は合算。インフレで伸びます。</p>
+            <div class="space-y-3">
+              <div class="grid grid-cols-3 gap-2 items-end">
+                <label><span class="text-[10px] text-slate-500">区間1 開始</span><input type="number" id="h1a" value="42" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+                <label><span class="text-[10px] text-slate-500">終了</span><input type="number" id="h1b" value="54" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+                <label><span class="text-[10px] text-slate-500">万円/年</span><input type="number" id="h1m" value="120" step="5" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+              </div>
+              <div class="grid grid-cols-3 gap-2 items-end">
+                <label><input type="number" id="h2a" value="55" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+                <label><input type="number" id="h2b" value="100" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+                <label><input type="number" id="h2m" value="72" step="5" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+              </div>
+              <div class="grid grid-cols-3 gap-2 items-end">
+                <label><input type="number" id="h3a" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+                <label><input type="number" id="h3b" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+                <label><input type="number" id="h3m" value="0" step="5" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1 text-xs mono" /></label>
+              </div>
+            </div>
+          </section>
+
+          <section class="card-section border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/35 dark:bg-indigo-950/15">
+            <h2 class="text-sm font-bold text-indigo-800 dark:text-indigo-300 mb-1">娯楽費（外食・旅費等・万円／年）</h2>
+            <p class="text-[11px] text-slate-500 mb-2">ライフステージ全体で共通。最大3区間（重複は合算）。</p>
+            <div class="grid grid-cols-3 gap-1.5 items-end text-[10px] mb-2">
+              <label><span class="text-slate-500">開始年齢</span><input type="number" id="le1a" value="42" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+              <label><span class="text-slate-500">終了</span><input type="number" id="le1b" value="100" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+              <label><span class="text-slate-500">万円/年</span><input type="number" id="le1m" value="30" step="1" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 items-end text-[10px] mb-2">
+              <label><input type="number" id="le2a" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+              <label><input type="number" id="le2b" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+              <label><input type="number" id="le2m" value="0" step="1" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 items-end text-[10px]">
+              <label><input type="number" id="le3a" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+              <label><input type="number" id="le3b" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+              <label><input type="number" id="le3m" value="0" step="1" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono text-xs" /></label>
+            </div>
+          </section>
+
+          <section class="card-section border-slate-300 dark:border-slate-600 bg-slate-50/90 dark:bg-slate-900/30">
+            <h2 class="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1">特別な支出（万円・最大3項目）</h2>
+            <p class="text-[10px] text-slate-500 mb-2">初回年齢から「間隔」年ごとに支出。終了年齢を過ぎたら発生しません。</p>
+            <div class="space-y-3 text-[10px]">
+              <div class="grid grid-cols-4 gap-1 items-end">
+                <label><span class="text-slate-500">① 初回年齢</span><input type="number" id="sp1a" value="50" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><span class="text-slate-500">間隔(年)</span><input type="number" id="sp1y" value="10" min="1" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><span class="text-slate-500">終了年齢</span><input type="number" id="sp1e" value="100" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><span class="text-slate-500">万円</span><input type="number" id="sp1m" value="150" step="10" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+              </div>
+              <div class="grid grid-cols-4 gap-1 items-end">
+                <label><input type="number" id="sp2a" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><input type="number" id="sp2y" value="1" min="1" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><input type="number" id="sp2e" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><input type="number" id="sp2m" value="0" step="10" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+              </div>
+              <div class="grid grid-cols-4 gap-1 items-end">
+                <label><input type="number" id="sp3a" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><input type="number" id="sp3y" value="1" min="1" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><input type="number" id="sp3e" value="0" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+                <label><input type="number" id="sp3m" value="0" step="10" class="w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-0.5 mono" /></label>
+              </div>
+            </div>
+          </section>
+
+          <section class="card-section border-rose-200 dark:border-rose-900/50 bg-rose-50/35 dark:bg-rose-950/15">
+            <h2 class="text-sm font-bold text-rose-700 dark:text-accent-rose mb-1">年金（試算）</h2>
+            <p class="text-[11px] text-slate-600 dark:text-slate-400 mb-2 rounded-md bg-white/60 dark:bg-surface/80 p-2 border border-rose-100 dark:border-surface-border">
+              受給開始年齢：<strong>65歳より1年早いごとに約0.4%減額</strong>、<strong>65歳より1年遅いごとに約0.7%増額</strong>（簡易・乗算モデル）。
+            </p>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="col-span-2 sm:col-span-1"><span class="text-xs text-slate-500">就職時の年齢</span>
+                <input type="number" id="careerStartAge" value="22" min="15" max="40" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="col-span-2 sm:col-span-1"><span class="text-xs text-slate-500">初任給（額面・万円）</span>
+                <input type="number" id="firstSalaryMan" value="500" step="10" min="0" placeholder="500" class="input-man mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="col-span-2 sm:col-span-1"><span class="text-xs text-slate-500">受給開始年齢</span>
+                <input type="number" id="pensionAge" value="65" min="60" max="75" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <label class="col-span-2"><span class="text-xs text-slate-500">国民年金 加入月数</span>
+                <input type="number" id="pensionNatMonths" value="480" min="0" max="480" step="1" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+              <div class="col-span-2 rounded border border-rose-100 dark:border-surface-border bg-white/50 dark:bg-surface/40 p-2 text-[11px] space-y-1">
+                <p>厚生年金加入期間（自動）：<span id="pensionEmpYearsDisplay" class="mono font-semibold">—</span> 年<br />
+                  <span class="text-slate-500">（リタイア − 就職。いずれかの子が大学院進学の場合は就職を2年遅らせて計算）＋ 引退後の就労（厚生）年数</span></p>
+                <p>生涯平均の標準報酬月額（試算）：<span id="pensionStdDisplay" class="mono font-semibold">—</span> 万円／月<br />
+                  <span class="text-slate-500">初任給〜現額面を就職〜現在で線形、各年の月額に厚生年金上限（65万円／月）を適用。下欄で月額を一括上書き可。</span></p>
+              </div>
+              <label class="col-span-2"><span class="text-xs text-slate-500">標準報酬月額 手動上書き（万円／月・0で初任給〜現額面から自動）</span>
+                <input type="number" id="pensionStdOverrideMan" value="0" step="1" min="0" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+              </label>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-2">老齢年金の<strong>年額</strong>目安（老齢厚生＝生涯平均報酬月額×0.005481×加入月数、老齢基礎＝満額約80万×加入／40年、受給年齢調整は簡易）：<span id="pensionPreview" class="mono font-medium text-rose-600 dark:text-accent-rose">—</span></p>
+          </section>
+
+          <section class="card-section border-cyan-200 dark:border-cyan-900/50 bg-cyan-50/30 dark:bg-cyan-950/15">
+            <h2 class="text-sm font-bold text-cyan-700 dark:text-accent-cyan mb-1">教育費（万円／年）</h2>
+            <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-surface-border text-[10px] sm:text-xs mb-2">
+              <table class="w-full text-left mono">
+                <thead class="bg-slate-100 dark:bg-surface-border/50">
+                  <tr>
+                    <th class="p-1.5">段階</th>
+                    <th class="p-1.5">公立</th>
+                    <th class="p-1.5">私立（万円／年）</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-surface-border">
+                  <tr><td class="p-1.5">小学校</td><td class="p-1.5">32</td><td class="p-1.5">170</td></tr>
+                  <tr><td class="p-1.5">中学校</td><td class="p-1.5">50</td><td class="p-1.5">145</td></tr>
+                  <tr><td class="p-1.5">高校</td><td class="p-1.5">45</td><td class="p-1.5">105</td></tr>
+                  <tr><td class="p-1.5">大学</td><td class="p-1.5">93</td><td class="p-1.5">文系 157 / 理系 178</td></tr>
+                  <tr><td class="p-1.5">大学院（年間）</td><td class="p-1.5">55</td><td class="p-1.5">文 95 / 理 115（2年総額÷2）</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-[10px] text-slate-500 mb-2">※数値は文部科学省『子供の学習費調査』に基づき、塾・習い事等を含む全国平均。大学院は入学金と2年間の授業料を想定し年間に按分しています。</p>
+            <label class="block mb-2"><span class="text-xs text-slate-500">教育費倍率（係数・1.0＝表どおり）</span>
+              <input type="number" id="eduCostFactor" value="1" step="0.05" min="0.1" max="3" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+            </label>
+            <p class="text-[10px] text-slate-500 mb-2">
+              参照：<a href="https://www.mext.go.jp/" target="_blank" rel="noopener noreferrer" class="text-cyan-600 dark:text-cyan-400 underline">文部科学省</a>、
+              <a href="https://www.e-stat.go.jp/" target="_blank" rel="noopener noreferrer" class="text-cyan-600 dark:text-cyan-400 underline">e-Stat</a>
+            </p>
+            <p class="text-[10px] text-slate-600 dark:text-slate-400 mb-2 rounded border border-cyan-100 dark:border-surface-border bg-white/50 dark:bg-surface/40 p-2">
+              <strong>児童手当（収入内訳に試算）</strong>：2024年10月改正の目安。出生順（最年長が第1子）で22歳年度末まで数え、第3子以降は0〜18歳で月3万円。児童手当は<strong>インフレ非対応（固定額）</strong>です。所得制限等は未反映です。<br />
+              <a href="https://www.cfa.go.jp/policies/kokoseido/jidouteate/annai" target="_blank" rel="noopener noreferrer" class="text-cyan-600 dark:text-cyan-400 underline">こども家庭庁 児童手当案内</a>
+            </p>
+            <label class="block mb-3"><span class="text-xs text-slate-500">子どもの人数</span>
+              <select id="childCount" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm">
+                <option value="0">0人</option>
+                <option value="1" selected>1人</option>
+                <option value="2">2人</option>
+                <option value="3">3人</option>
+              </select>
+            </label>
+            <div id="childPanels" class="space-y-4"></div>
+          </section>
+
+          <section class="card-section border-slate-200 dark:border-surface-border bg-slate-50/80 dark:bg-surface/60">
+            <h2 class="text-sm font-bold text-slate-700 dark:text-slate-200 mb-2">経済設定</h2>
+            <label class="block"><span class="text-xs text-slate-500">想定インフレ率（年 %）</span>
+              <input type="number" id="inflation" value="1.5" step="0.1" class="mt-1 w-full rounded-lg border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1.5 text-sm mono" />
+            </label>
+            <p class="text-[10px] text-slate-500 mt-2">
+              参考：<a href="https://www.stat.go.jp/data/cpi/index.html" target="_blank" rel="noopener noreferrer" class="underline text-slate-600 dark:text-slate-400">総務省CPI</a> ／
+              <a href="https://www.boj.or.jp/statistics/pi/index.htm" target="_blank" rel="noopener noreferrer" class="underline text-slate-600 dark:text-slate-400">日銀 物価統計</a>
+            </p>
+          </section>
+        </div>
+      </aside>
+
+      <main class="flex-1 min-w-0 overflow-y-auto p-4 space-y-4 border-t lg:border-t-0 border-slate-200 dark:border-surface-border">
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div class="xl:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-3xl">
+            <div class="rounded-xl border border-slate-200 dark:border-surface-border bg-white dark:bg-surface-card p-4">
+              <p class="text-xs text-slate-500">資産寿命</p>
+              <p class="text-2xl font-bold mono text-cyan-600 dark:text-accent-cyan" id="sumDepletion">—</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 dark:border-surface-border bg-white dark:bg-surface-card p-4">
+              <p class="text-xs text-slate-500">100歳時点の予測残高（万円）</p>
+              <p class="text-2xl font-bold mono" id="sum100">—</p>
+            </div>
+          </div>
+
+          <div class="xl:col-span-3 rounded-xl border border-slate-200 dark:border-surface-border bg-white dark:bg-surface-card p-4 min-h-[280px]">
+            <h3 class="text-sm font-semibold mb-1">資産推移（万円）</h3>
+            <p class="text-[11px] text-slate-500 mb-2">残高が0以下の年から先は折れ線を表示しません（試算は100歳まで）。</p>
+            <div class="h-[240px]"><canvas id="chartAssets"></canvas></div>
+          </div>
+
+          <div class="xl:col-span-3 rounded-xl border border-slate-200 dark:border-surface-border bg-white dark:bg-surface-card p-4 min-h-[300px]">
+            <h3 class="text-sm font-semibold mb-1">年間収入内訳（積み上げ・万円／年）</h3>
+            <p class="text-[11px] text-slate-500 mb-2">現役給与（手取り）・引退後収入（推定手取り）・年金・児童手当（試算）・退職金（受取年のみ）</p>
+            <div class="h-[260px]"><canvas id="chartIncome"></canvas></div>
+          </div>
+
+          <div class="xl:col-span-3 rounded-xl border border-slate-200 dark:border-surface-border bg-white dark:bg-surface-card p-4 min-h-[320px]">
+            <h3 class="text-sm font-semibold mb-1">年間支出内訳（積み上げ・万円／年）</h3>
+            <p class="text-[11px] text-slate-500 mb-2">生活費（基本）・娯楽・住居・特別支出・教育費・自己納付の税・社保（＋取り崩し税の目安）</p>
+            <div class="h-[280px]"><canvas id="chartStack"></canvas></div>
+          </div>
+
+          <div class="xl:col-span-3 rounded-xl border border-slate-200 dark:border-surface-border bg-white dark:bg-surface-card p-4 min-h-[300px]">
+            <h3 class="text-sm font-semibold mb-1">税金・社会保険料詳細内訳（自己納付分・万円／年）</h3>
+            <p class="text-[11px] text-slate-500 mb-2">額面130万円超で天引き扱いの年は0に近づきます。譲渡税は特定口座取り崩し益に連動します。</p>
+            <div class="h-[260px]"><canvas id="chartTaxDetail"></canvas></div>
+          </div>
+
+          <div class="xl:col-span-3 rounded-xl border border-slate-200 dark:border-surface-border bg-slate-50 dark:bg-surface/50 p-4">
+            <details class="group">
+              <summary class="text-sm font-semibold cursor-pointer text-slate-800 dark:text-slate-200">税・社会保険の計算メモ（クリックで展開）</summary>
+              <div class="mt-3 text-[11px] text-slate-600 dark:text-slate-400 space-y-2 leading-relaxed" id="taxLogBody">
+                <p><strong>前提</strong>：現役は「手取り」をキャッシュインとし、会社天引きの税・社保は支出側に二重計上しません。引退後は「額面」を入力し、下記の区分で手取りと自己納付を分離します。</p>
+                <p><strong>額面 &gt; 130万円／年（簡易・被用者扱い）</strong>：健康・厚生年金を約15%、雇用保険を賃金の0.6%（チェック時）、その後の課税所得に対し所得税・住民税をおおむね10%相当で控除し、残りを手取り。これらは天引き扱いのため<strong>支出グラフの「自己納付」には含めません</strong>。</p>
+                <p><strong>額面 ≤ 130万円／年</strong>：国民健康保険＝max(約18万円, 前年所得×9.5%＋均等割目安4.2万円)、国民年金（20〜59歳は約19.8万円／年の目安）、雇用保険0.6%（チェック時）。106万円超では所得割を強める簡易補正。手取りは額面から所得税・住民税の簡易控除（合計おおむね3%）後の残り。</p>
+                <p><strong>譲渡税（特定口座）</strong>：売却益の20.315%を取り崩し年の「税・社保」欄に加算（天引きではなく資産売却コスト）。詳細グラフでは所得税分と住民税分を統合表示します。</p>
+                <p><strong>児童手当</strong>：2024年10月改正の区分（出生順・第3子以降は月3万円／0〜18歳）。固定額でインフレを掛けません。</p>
+              </div>
+            </details>
+            <details class="group mt-3">
+              <summary class="text-sm font-semibold cursor-pointer text-slate-800 dark:text-slate-200">インフレ対応に関する注釈</summary>
+              <div class="mt-2 text-[11px] text-slate-600 dark:text-slate-400 space-y-1.5 leading-relaxed">
+                <p><strong>【インフレ対応】</strong>：生活費、住居費、娯楽費、教育費（係数適用後）、特別な支出。</p>
+                <p><strong>【インフレ非対応】</strong>：児童手当、公的年金受給額、退職金（一時金の名目額）。</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+(function () {
+  'use strict';
+
+  const LIFE_END_AGE = 100;
+
+  const EDU_COSTS = {
+    elementary: { public: 320000, private: 1700000 },
+    junior:     { public: 500000, private: 1450000 },
+    high:       { public: 450000, private: 1050000 },
+    university: { public: 930000, private_arts: 1570000, private_sci: 1780000 },
+    /** 大学院は年間（表の万円×1万円） */
+    grad:       { public: 550000, private_arts: 950000, private_sci: 1150000 }
+  };
+
+  const TAX_ON_GAINS = 0.20315;
+  const EMP_INS_RATE = 0.006;
+  const THRESHOLD_106 = 1060000;
+  const THRESHOLD_130 = 1300000;
+  /** 老齢基礎年金 満額の目安（円／年） */
+  const FULL_KISO_ANNUAL = 800000;
+  /** 厚生年金 標準報酬月額の上限（円／月） */
+  const KOUSEI_STD_MONTHLY_CAP_YEN = 650000;
+  const KOUSEI_COEF = 0.005481;
+
+  function manToYen(m) { return (parseFloat(m) || 0) * 10000; }
+
+  function formatManFromYen(yen) {
+    if (yen == null || !isFinite(yen)) return '—';
+    const v = yen / 10000;
+    return v.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' 万円';
+  }
+
+  function pensionClaimAgeFactor(claimAge, baseAge) {
+    if (claimAge < baseAge) return Math.pow(0.996, baseAge - claimAge);
+    if (claimAge > baseAge) return Math.pow(1.007, claimAge - baseAge);
+    return 1;
+  }
+
+  /**
+   * 生涯平均の標準報酬月額（円）。初任給〜現額面を就職〜現在で線形、現在〜退職は現額面を据え置き。月65万円上限。
+   * overrideMan>0 のときは上書き月額（万円）を平均として用いる。
+   */
+  function lifetimeAvgStandardMonthlyYen(p) {
+    const overrideMan = Math.max(0, p.pensionStdOverrideMan || 0);
+    if (overrideMan > 0) return overrideMan * 10000;
+
+    const career = p.careerStartAge;
+    const retire = p.retireAge;
+    const cur = p.currentAge;
+    const firstYen = Math.max(0, (p.firstSalaryMan || 0) * 10000);
+    const currentYen = Math.max(0, (p.workGrossMan || 0) * 10000);
+    if (retire <= career || firstYen <= 0 && currentYen <= 0) return 0;
+
+    let sum = 0;
+    let n = 0;
+    for (let a = career; a < retire; a++) {
+      let annualYen;
+      if (a <= cur) {
+        const denom = Math.max(1, cur - career);
+        annualYen = firstYen + (currentYen - firstYen) * ((a - career) / denom);
+      } else {
+        annualYen = currentYen;
+      }
+      const monthly = Math.min(annualYen / 12, KOUSEI_STD_MONTHLY_CAP_YEN);
+      sum += monthly;
+      n++;
+    }
+    return n > 0 ? sum / n : 0;
+  }
+
+  function estimatePensionAnnualYen(nationalMonths, employeeMonths, avgStandardMonthlyYen, claimAge) {
+    const natM = Math.max(0, Math.min(480, nationalMonths));
+    const kiso = (natM / 480) * FULL_KISO_ANNUAL;
+    const empM = Math.max(0, Math.floor(employeeMonths));
+    const avgYen = Math.max(0, avgStandardMonthlyYen);
+    const kousei = empM > 0 ? avgYen * KOUSEI_COEF * empM : 0;
+    let total = kiso + kousei;
+    total *= pensionClaimAgeFactor(claimAge, 65);
+    return Math.max(0, total);
+  }
+
+  /** 月額（円）2024年10月改正。第3子以降は0〜18歳で月3万円（固定額・インフレ非対応で別途適用） */
+  function childAllowanceMonthlyYen(rank, childAge) {
+    if (childAge < 0 || childAge > 18) return 0;
+    if (rank <= 2) {
+      if (childAge < 3) return 15000;
+      return 10000;
+    }
+    return 30000;
+  }
+
+  /**
+   * 出生順（年齢の高い順＝第1子が最年長）。22歳の年度末までにいる子を1人目・2人目…と数え、
+   * 3番目以降に該当する子は0〜18歳で月3万円。第1・第2子は従来区分。
+   */
+  function householdChildAllowanceAnnualYen(children, parentCurrentAge, simAge) {
+    const rows = children.map((c, idx) => ({
+      idx,
+      age: simAge - parentCurrentAge + c.age
+    }));
+    const forOrder = rows
+      .filter((r) => r.age >= 0 && r.age <= 22)
+      .sort((a, b) => (a.age !== b.age ? b.age - a.age : a.idx - b.idx));
+    const rankByIdx = {};
+    forOrder.forEach((r, pos) => {
+      rankByIdx[r.idx] = pos + 1;
+    });
+    let total = 0;
+    for (const r of rows) {
+      const rank = rankByIdx[r.idx];
+      if (!rank) continue;
+      const m = childAllowanceMonthlyYen(rank, r.age);
+      total += m * 12;
+    }
+    return total;
+  }
+
+  function parseSegments(prefix) {
+    const segs = [];
+    const add = (aId, bId, mId) => {
+      const a = parseInt(document.getElementById(aId)?.value, 10);
+      const b = parseInt(document.getElementById(bId)?.value, 10);
+      const m = parseFloat(document.getElementById(mId)?.value) || 0;
+      if (m > 0 && !isNaN(a) && !isNaN(b) && b >= a) segs.push({ from: a, to: b, man: m });
+    };
+    add(prefix + '1a', prefix + '1b', prefix + '1m');
+    add(prefix + '2a', prefix + '2b', prefix + '2m');
+    add(prefix + '3a', prefix + '3b', prefix + '3m');
+    return segs;
+  }
+
+  function segmentManAtAge(age, segments) {
+    let man = 0;
+    for (const s of segments) {
+      if (age >= s.from && age <= s.to) man += s.man;
+    }
+    return man * 10000;
+  }
+
+  const RATIO_INCOME_TAX_IN_CAP = 15.315 / 20.315;
+  const RATIO_RESIDENT_IN_CAP = 5 / 20.315;
+
+  function retireCashAndSelfSocialDetailed(grossYen, age, empIns, prevYearGrossYen) {
+    const gross = Math.max(0, grossYen);
+    const prev = Math.max(0, prevYearGrossYen);
+
+    if (gross > THRESHOLD_130) {
+      const si = gross * 0.15;
+      const ei = empIns ? gross * EMP_INS_RATE : 0;
+      const afterSi = gross - si - ei;
+      const tax = Math.max(0, (afterSi - 480000) * 0.1);
+      const takeHome = Math.max(0, afterSi - tax);
+      return {
+        takeHome,
+        selfPaySocial: 0,
+        incomeTaxSelf: 0,
+        residentTaxSelf: 0,
+        nhiIncome: 0,
+        nhiEqual: 0,
+        kokumin: 0,
+        ei: 0,
+        care: 0
+      };
+    }
+
+    let nhi = Math.max(180000, prev * 0.095 + 42000);
+    if (gross > THRESHOLD_106) nhi = Math.max(nhi, prev * 0.10 + 50000);
+
+    const kokumin = age >= 20 && age < 60 ? 198000 : 0;
+    const ei = empIns ? gross * EMP_INS_RATE : 0;
+    const care = age >= 40 && age < 65 ? Math.min(80000, nhi * 0.45) : 0;
+    const nhiAfterCare = Math.max(0, nhi - care);
+    const nhiEqual = Math.min(42000, nhiAfterCare * 0.5);
+    const nhiIncome = Math.max(0, nhiAfterCare - nhiEqual) + ei;
+
+    const incomeTaxSelf = Math.max(0, gross * 0.02);
+    const residentTaxSelf = Math.max(0, gross * 0.01);
+    const selfPaySocial = nhi + kokumin + ei;
+    const takeHome = Math.max(0, gross - incomeTaxSelf - residentTaxSelf);
+
+    return {
+      takeHome,
+      selfPaySocial,
+      incomeTaxSelf,
+      residentTaxSelf,
+      nhiIncome,
+      nhiEqual,
+      kokumin,
+      ei,
+      care
+    };
+  }
+
+  function retireCashAndSelfSocial(grossYen, age, empIns, prevYearGrossYen) {
+    const d = retireCashAndSelfSocialDetailed(grossYen, age, empIns, prevYearGrossYen);
+    return { takeHome: d.takeHome, selfPaySocial: d.selfPaySocial };
+  }
+
+  function withdrawTaxableForNetNeed(netNeeded, balance, basis) {
+    if (netNeeded <= 0 || balance <= 0) {
+      return { tax: 0, net: 0, newBal: balance, newBasis: basis, gross: 0 };
+    }
+    const gainRatio = Math.max(0, Math.min(1, (balance - basis) / balance));
+    const netPerGross = 1 - gainRatio * TAX_ON_GAINS;
+    const idealGross = netNeeded / Math.max(1e-12, netPerGross);
+    const gross = Math.min(idealGross, balance);
+    const gainPart = gross * gainRatio;
+    const tax = gainPart * TAX_ON_GAINS;
+    const net = gross - tax;
+    const newBal = balance - gross;
+    const basisReduction = balance > 0 ? basis * (gross / balance) : 0;
+    const newBasis = Math.max(0, basis - basisReduction);
+    return { tax, net, newBal, newBasis, gross };
+  }
+
+  function fulfillNetCashNeed(netNeed, taxable, nisa, basis) {
+    let rem = netNeed;
+    let taxTotal = 0;
+    let guard = 0;
+    while (rem > 1e-2 && (taxable > 0 || nisa > 0) && guard++ < 40) {
+      if (taxable > 0) {
+        const wd = withdrawTaxableForNetNeed(rem, taxable, basis);
+        taxTotal += wd.tax;
+        taxable = wd.newBal;
+        basis = wd.newBasis;
+        rem -= wd.net;
+      } else if (nisa > 0) {
+        const take = Math.min(rem, nisa);
+        nisa -= take;
+        rem -= take;
+      }
+    }
+    return { rem, taxable, nisa, basis, taxTotal };
+  }
+
+  function parseSpecialSpecs() {
+    const out = [];
+    for (let k = 1; k <= 3; k++) {
+      const fa = parseInt(document.getElementById('sp' + k + 'a')?.value, 10);
+      const iv = parseInt(document.getElementById('sp' + k + 'y')?.value, 10);
+      const end = parseInt(document.getElementById('sp' + k + 'e')?.value, 10);
+      const man = parseFloat(document.getElementById('sp' + k + 'm')?.value) || 0;
+      if (man > 0 && !isNaN(fa) && iv >= 1) {
+        out.push({
+          firstAge: fa,
+          interval: iv,
+          endAge: !isNaN(end) && end > 0 ? end : 999,
+          man
+        });
+      }
+    }
+    return out;
+  }
+
+  function specialExpenseTotalYen(age, specs, inflFactor) {
+    let sum = 0;
+    for (const s of specs) {
+      if (age > s.endAge) continue;
+      if (age < s.firstAge) continue;
+      if ((age - s.firstAge) % s.interval !== 0) continue;
+      sum += s.man * 10000 * inflFactor;
+    }
+    return sum;
+  }
+
+  function getInputs() {
+    const n = (id) => parseFloat(document.getElementById(id)?.value) || 0;
+    const ni = (id) => parseInt(document.getElementById(id)?.value, 10) || 0;
+    const childCount = Math.min(3, Math.max(0, ni('childCount')));
+    const children = [];
+    for (let i = 0; i < childCount; i++) {
+      const age = ni('childAge' + i);
+      const elem = document.getElementById('child' + i + '_elem')?.value === 'private' ? 'private' : 'public';
+      const junior = document.getElementById('child' + i + '_junior')?.value === 'private' ? 'private' : 'public';
+      const high = document.getElementById('child' + i + '_high')?.value === 'private' ? 'private' : 'public';
+      const uniSel = document.getElementById('child' + i + '_uni')?.value || 'public';
+      let uni = 'public';
+      if (uniSel === 'private_arts') uni = 'private_arts';
+      else if (uniSel === 'private_sci') uni = 'private_sci';
+      const gradSel = document.getElementById('child' + i + '_grad')?.value || 'none';
+      let grad = 'none';
+      if (gradSel === 'public') grad = 'public';
+      else if (gradSel === 'private_arts') grad = 'private_arts';
+      else if (gradSel === 'private_sci') grad = 'private_sci';
+      children.push({ age, elem, junior, high, uni, grad });
+    }
+
+    const retireAge = ni('retireAge');
+    const careerStart = ni('careerStartAge');
+    const fullRetireAge = Math.max(retireAge, ni('fullRetireAge'));
+    const postEmp = ni('postRetireEmpYears');
+    const empIns = document.getElementById('empIns')?.checked;
+    const spanPost = Math.max(0, fullRetireAge - retireAge);
+    const postWork = postEmp > 0 ? Math.min(postEmp, spanPost) : (empIns && spanPost > 0 ? spanPost : 0);
+    const hasGradSchoolChild = children.some((c) => c.grad && c.grad !== 'none');
+    const careerEffective = careerStart + (hasGradSchoolChild ? 2 : 0);
+    const empYears = Math.max(0, retireAge - careerEffective) + postWork;
+    const empMonths = Math.max(0, Math.round(empYears * 12));
+
+    const workGrossMan = n('workGrossMan');
+    const firstSalaryMan = n('firstSalaryMan') > 0 ? n('firstSalaryMan') : 500;
+    const overrideStd = n('pensionStdOverrideMan');
+    const stdMonthlyMan = overrideStd > 0 ? overrideStd : (workGrossMan > 0 ? workGrossMan / 12 : 0);
+
+    const claimAge = ni('pensionAge');
+    const pensionBase = {
+      currentAge: ni('currentAge'),
+      retireAge,
+      careerStartAge: careerEffective,
+      firstSalaryMan,
+      workGrossMan,
+      pensionStdOverrideMan: overrideStd
+    };
+    const avgStandardMonthlyYen = lifetimeAvgStandardMonthlyYen(pensionBase);
+    const pensionAnnualYen = estimatePensionAnnualYen(
+      ni('pensionNatMonths'),
+      empMonths,
+      avgStandardMonthlyYen,
+      claimAge
+    );
+
+    const eduCostFactor = Math.max(0.1, n('eduCostFactor') || 1);
+
+    return {
+      currentAge: ni('currentAge'),
+      retireAge,
+      fullRetireAge,
+      careerStartAge: careerStart,
+      careerEffectiveAge: careerEffective,
+      hasGradSchoolChild,
+      postRetireEmpYears: postEmp,
+      pensionEmpYears: empYears,
+      pensionEmpMonths: empMonths,
+      postWorkComputed: postWork,
+      stdMonthlyMan,
+      avgStandardMonthlyYen,
+      firstSalaryMan,
+      eduCostFactor,
+      taxable0: manToYen(n('taxableBalMan')),
+      nisa0: manToYen(n('nisaBalMan')),
+      returnRate: n('returnRate') / 100,
+      wageGrowth: n('wageGrowth') / 100,
+      workTakeHome: manToYen(n('workTakeHomeMan')),
+      workGrossMan,
+      workLivingBase: manToYen(n('workLivingBaseMan')),
+      retireGrossMan: n('retireGrossMan'),
+      retireLivingBase: manToYen(n('retireLivingBaseMan')),
+      empIns,
+      pensionAge: claimAge,
+      pensionAnnualYen,
+      inflation: n('inflation') / 100,
+      housingSegs: parseSegments('h'),
+      leisureSegs: parseSegments('le'),
+      severanceMan: n('severanceMan'),
+      severanceAge: ni('severanceAge'),
+      specialSpecs: parseSpecialSpecs(),
+      children
+    };
+  }
+
+  function annualEducationForChild(age, child) {
+    const grad = child.grad && child.grad !== 'none' ? child.grad : null;
+    if (age < 6) return 0;
+    if (age <= 11) return EDU_COSTS.elementary[child.elem];
+    if (age <= 14) return EDU_COSTS.junior[child.junior];
+    if (age <= 17) return EDU_COSTS.high[child.high];
+    if (age <= 21) return EDU_COSTS.university[child.uni];
+    if (grad && age >= 22 && age <= 23) return EDU_COSTS.grad[grad];
+    return 0;
+  }
+
+  function buildChildPanels() {
+    const count = parseInt(document.getElementById('childCount').value, 10) || 0;
+    const host = document.getElementById('childPanels');
+    host.innerHTML = '';
+    const stages = [
+      ['elem', '小学校', 'pubpriv'],
+      ['junior', '中学校', 'pubpriv'],
+      ['high', '高校', 'pubpriv'],
+      ['uni', '大学', 'uni'],
+      ['grad', '大学院（修士2年）', 'grad']
+    ];
+    for (let i = 0; i < count; i++) {
+      const box = document.createElement('div');
+      box.className = 'rounded-lg border border-slate-200 dark:border-surface-border p-3 space-y-2 bg-white/50 dark:bg-surface/40';
+      let inner = `
+        <p class="text-xs font-medium text-slate-600 dark:text-slate-300">子ども ${i + 1}</p>
+        <label class="block"><span class="text-xs text-slate-500">現在の年齢</span>
+          <input type="number" id="childAge${i}" value="${8 + i * 3}" min="0" max="25" class="mt-1 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-2 py-1 text-sm mono" />
+        </label>
+        <div class="grid grid-cols-1 gap-2 text-xs">`;
+      for (const [key, lab, kind] of stages) {
+        if (kind === 'pubpriv') {
+          inner += `
+            <label><span class="text-slate-500">${lab}</span>
+              <select id="child${i}_${key}" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1">
+                <option value="public">公立</option>
+                <option value="private">私立</option>
+              </select>
+            </label>`;
+        } else if (kind === 'uni') {
+          inner += `
+            <label><span class="text-slate-500">${lab}</span>
+              <select id="child${i}_${key}" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1">
+                <option value="public">公立大学</option>
+                <option value="private_arts">私立大学（文系）</option>
+                <option value="private_sci">私立大学（理系）</option>
+              </select>
+            </label>`;
+        } else {
+          inner += `
+            <label><span class="text-slate-500">${lab}</span>
+              <select id="child${i}_${key}" class="mt-0.5 w-full rounded border border-slate-200 dark:border-surface-border bg-white dark:bg-surface px-1 py-1">
+                <option value="none" selected>進学しない</option>
+                <option value="public">国公立大学院</option>
+                <option value="private_arts">私立文系大学院</option>
+                <option value="private_sci">私立理系大学院（修士2年）</option>
+              </select>
+            </label>`;
+        }
+      }
+      inner += '</div>';
+      box.innerHTML = inner;
+      host.appendChild(box);
+    }
+  }
+
+  function simulate() {
+    const p = getInputs();
+    const years = LIFE_END_AGE - p.currentAge;
+    if (years < 0) return null;
+
+    let taxable = p.taxable0;
+    let nisa = p.nisa0;
+    let taxableBasis = p.taxable0;
+    let severancePaid = false;
+
+    const ages = [];
+    const assets = [];
+    const livingArr = [];
+    const leisureArr = [];
+    const housingArr = [];
+    const specialArr = [];
+    const eduArr = [];
+    const taxSocArr = [];
+
+    const incWork = [];
+    const incRetire = [];
+    const incPension = [];
+    const incChild = [];
+    const incSeverance = [];
+
+    const taxDetailIncome = [];
+    const taxDetailTransferUnified = [];
+    const taxDetailResident = [];
+    const taxDetailNhiMerged = [];
+    const taxDetailKokumin = [];
+    const taxDetailCare = [];
+
+    let depletionAge = null;
+    let prevRetireGrossYen = manToYen(p.retireGrossMan);
+
+    for (let i = 0; i <= years; i++) {
+      const age = p.currentAge + i;
+      const inflFactor = Math.pow(1 + p.inflation, i);
+      const wageFactor = Math.pow(1 + p.wageGrowth, i);
+
+      ages.push(age);
+
+      const livingBase = age < p.retireAge
+        ? p.workLivingBase * inflFactor
+        : p.retireLivingBase * inflFactor;
+
+      const leisure = segmentManAtAge(age, p.leisureSegs) * inflFactor;
+
+      const housingNominal = segmentManAtAge(age, p.housingSegs) * inflFactor;
+
+      const specialNominal = specialExpenseTotalYen(age, p.specialSpecs, inflFactor);
+
+      let eduYear = 0;
+      for (const c of p.children) {
+        const childAge = age - (p.currentAge - c.age);
+        eduYear += annualEducationForChild(childAge, c) * inflFactor * p.eduCostFactor;
+      }
+
+      const childAllowYen = householdChildAllowanceAnnualYen(p.children, p.currentAge, age);
+
+      let taxSocYear = 0;
+      let retireTakeHome = 0;
+      let grossRetireYen = manToYen(p.retireGrossMan) * inflFactor;
+      if (age >= p.fullRetireAge) grossRetireYen = 0;
+
+      let dInc = 0;
+      let dRes = 0;
+      let dNhiEq = 0;
+      let dNhiInc = 0;
+      let dKok = 0;
+      let dCare = 0;
+
+      if (age >= p.retireAge) {
+        const d = retireCashAndSelfSocialDetailed(grossRetireYen, age, p.empIns, prevRetireGrossYen);
+        retireTakeHome = d.takeHome;
+        taxSocYear = d.selfPaySocial;
+        prevRetireGrossYen = grossRetireYen;
+        dInc = d.incomeTaxSelf;
+        dRes = d.residentTaxSelf || 0;
+        dNhiEq = d.nhiEqual;
+        dNhiInc = d.nhiIncome;
+        dKok = d.kokumin;
+        dCare = d.care;
+      }
+
+      let cgtTransferInc = 0;
+      let cgtTransferRes = 0;
+
+      const rAsset = p.returnRate;
+
+      let severanceIncomeYen = 0;
+      if (!severancePaid && p.severanceMan > 0) {
+        const dueNow = age === p.severanceAge || (i === 0 && p.currentAge >= p.severanceAge);
+        if (dueNow) {
+          taxable += manToYen(p.severanceMan);
+          taxableBasis += manToYen(p.severanceMan);
+          severanceIncomeYen = manToYen(p.severanceMan);
+          severancePaid = true;
+        }
+      }
+
+      taxable *= 1 + rAsset;
+      nisa *= 1 + rAsset;
+
+      const obligation =
+        livingBase + leisure + housingNominal + specialNominal + eduYear + taxSocYear;
+
+      let incomeCash = 0;
+      let wInc = 0;
+      let rInc = 0;
+      let pInc = 0;
+
+      if (age < p.retireAge) {
+        wInc = p.workTakeHome * inflFactor * wageFactor;
+        incomeCash = wInc + childAllowYen;
+      } else {
+        pInc = age >= p.pensionAge ? p.pensionAnnualYen : 0;
+        rInc = retireTakeHome;
+        incomeCash = rInc + pInc + childAllowYen;
+      }
+
+      const needFromPortfolio = Math.max(0, obligation - incomeCash);
+      const surplusToInvest = Math.max(0, incomeCash - obligation);
+
+      if (needFromPortfolio > 0) {
+        const out = fulfillNetCashNeed(needFromPortfolio, taxable, nisa, taxableBasis);
+        taxable = out.taxable;
+        nisa = out.nisa;
+        taxableBasis = out.basis;
+        taxSocYear += out.taxTotal;
+        cgtTransferInc = out.taxTotal * RATIO_INCOME_TAX_IN_CAP;
+        cgtTransferRes = out.taxTotal * RATIO_RESIDENT_IN_CAP;
+        if (out.rem > 1e-3 && depletionAge === null) depletionAge = age;
+      }
+
+      const cgtUnified = cgtTransferInc + cgtTransferRes;
+      const nhiMerged = dNhiEq + dNhiInc;
+
+      taxDetailIncome.push(age >= p.retireAge ? dInc : 0);
+      taxDetailTransferUnified.push(cgtUnified);
+      taxDetailResident.push(age >= p.retireAge ? dRes : 0);
+      taxDetailNhiMerged.push(age >= p.retireAge ? nhiMerged : 0);
+      taxDetailKokumin.push(age >= p.retireAge ? dKok : 0);
+      taxDetailCare.push(age >= p.retireAge ? dCare : 0);
+
+      if (surplusToInvest > 0) {
+        taxable += surplusToInvest;
+        taxableBasis += surplusToInvest;
+      }
+
+      const totalA = taxable + nisa;
+      assets.push(totalA);
+      livingArr.push(livingBase);
+      leisureArr.push(leisure);
+      housingArr.push(housingNominal);
+      specialArr.push(specialNominal);
+      eduArr.push(eduYear);
+      taxSocArr.push(taxSocYear);
+
+      incWork.push(age < p.retireAge ? wInc : 0);
+      incRetire.push(age >= p.retireAge ? rInc : 0);
+      incPension.push(age >= p.retireAge ? pInc : 0);
+      incChild.push(childAllowYen);
+      incSeverance.push(severanceIncomeYen);
+    }
+
+    const taxDetailPack = {
+      taxDetailIncome,
+      taxDetailTransferUnified,
+      taxDetailResident,
+      taxDetailNhiMerged,
+      taxDetailKokumin,
+      taxDetailCare
+    };
+
+    const i100 = 100 - p.currentAge;
+    const bal100 = i100 >= 0 && i100 < assets.length ? assets[i100] : null;
+
+    let lastPosIdx = -1;
+    for (let j = 0; j < assets.length; j++) {
+      if (assets[j] > 0) lastPosIdx = j;
+      else break;
+    }
+    const assetsChart = assets.map((v, j) => (j <= lastPosIdx ? v : null));
+
+    return {
+      ages,
+      agesChart: ages,
+      assets,
+      assetsChart,
+      livingArr,
+      leisureArr,
+      housingArr,
+      specialArr,
+      eduArr,
+      taxSocArr,
+      incWork,
+      incRetire,
+      incPension,
+      incChild,
+      incSeverance,
+      depletionAge,
+      bal100,
+      has100: p.currentAge <= 100,
+      taxDetailPack
+    };
+  }
+
+  let chartAssets = null;
+  let chartIncome = null;
+  let chartStack = null;
+  let chartTaxDetail = null;
+
+  function getChartColors() {
+    const dark = document.documentElement.classList.contains('dark');
+    return {
+      text: dark ? '#94a3b8' : '#64748b',
+      grid: dark ? '#243041' : '#e2e8f0',
+      living: dark ? '#34d399' : '#059669',
+      leisure: dark ? '#a78bfa' : '#7c3aed',
+      housing: dark ? '#fbbf24' : '#d97706',
+      special: dark ? '#94a3b8' : '#64748b',
+      edu: dark ? '#60a5fa' : '#2563eb',
+      tax: dark ? '#fb7185' : '#e11d48',
+      line: dark ? '#22d3ee' : '#0891b2',
+      incWork: dark ? '#38bdf8' : '#0284c7',
+      incRetire: dark ? '#4ade80' : '#16a34a',
+      incPension: dark ? '#fb7185' : '#e11d48',
+      incChild: dark ? '#f472b6' : '#db2777',
+      incSev: dark ? '#fcd34d' : '#d97706',
+      tdInc: dark ? '#f87171' : '#dc2626',
+      tdUnified: dark ? '#c084fc' : '#9333ea',
+      tdRes: dark ? '#e879f9' : '#c026d3',
+      tdNhiM: dark ? '#2dd4bf' : '#0d9488',
+      tdKok: dark ? '#818cf8' : '#4f46e5',
+      tdCare: dark ? '#facc15' : '#ca8a04'
+    };
+  }
+
+  function tooltipFooterTotal(tooltipItems) {
+    if (!tooltipItems || !tooltipItems.length) return '';
+    let sum = 0;
+    for (const it of tooltipItems) {
+      const v = it.parsed.y;
+      if (v != null && !isNaN(v)) sum += Number(v);
+    }
+    return '合計: ' + sum.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' 万円';
+  }
+
+  function tooltipFooterTotalIntMan(tooltipItems) {
+    if (!tooltipItems || !tooltipItems.length) return '';
+    let sum = 0;
+    for (const it of tooltipItems) {
+      const v = it.parsed.y;
+      if (v != null && !isNaN(v)) sum += Number(v);
+    }
+    const r = Math.round(sum);
+    return '合計: ' + r.toLocaleString('ja-JP') + ' 万円';
+  }
+
+  function taxDetailTooltipCallbacks() {
+    return {
+      label(ctx) {
+        const v = ctx.parsed.y;
+        if (v == null || isNaN(v)) return (ctx.dataset.label || '') + ': —';
+        const r = Math.round(Number(v));
+        return (ctx.dataset.label || '') + ': ' + r.toLocaleString('ja-JP') + ' 万円';
+      },
+      footer: tooltipFooterTotalIntMan
+    };
+  }
+
+  function renderCharts(result) {
+    const c = getChartColors();
+    const yTickMan = {
+      ticks: {
+        color: c.text,
+        callback: (v) => Number(v).toLocaleString('ja-JP') + '万'
+      },
+      grid: { color: c.grid }
+    };
+    const commonOpts = {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: c.text } },
+        tooltip: {
+          mode: 'index',
+          intersect: false,
+          callbacks: {
+            footer: tooltipFooterTotal
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: c.text, maxRotation: 45 }, grid: { color: c.grid } },
+        y: yTickMan
+      }
+    };
+
+    const toMan = (arr) => arr.map((x) => (x == null ? null : x / 10000));
+
+    if (chartAssets) chartAssets.destroy();
+    chartAssets = new Chart(document.getElementById('chartAssets'), {
+      type: 'line',
+      data: {
+        labels: result.agesChart,
+        datasets: [{
+          label: '金融資産合計',
+          data: toMan(result.assetsChart),
+          borderColor: c.line,
+          backgroundColor: 'rgba(34, 211, 238, 0.08)',
+          fill: true,
+          tension: 0.15,
+          borderWidth: 2,
+          spanGaps: false
+        }]
+      },
+      options: {
+        ...commonOpts,
+        scales: {
+          ...commonOpts.scales,
+          y: { ...commonOpts.scales.y, title: { display: true, text: '万円', color: c.text } }
+        }
+      }
+    });
+
+    if (chartIncome) chartIncome.destroy();
+    chartIncome = new Chart(document.getElementById('chartIncome'), {
+      type: 'bar',
+      data: {
+        labels: result.ages,
+        datasets: [
+          { label: '現役給与（手取り）', data: toMan(result.incWork), backgroundColor: c.incWork, stack: 'in' },
+          { label: '引退後収入（推定手取り）', data: toMan(result.incRetire), backgroundColor: c.incRetire, stack: 'in' },
+          { label: '年金', data: toMan(result.incPension), backgroundColor: c.incPension, stack: 'in' },
+          { label: '児童手当（試算）', data: toMan(result.incChild), backgroundColor: c.incChild, stack: 'in' },
+          { label: '退職金（受取年）', data: toMan(result.incSeverance), backgroundColor: c.incSev, stack: 'in' }
+        ]
+      },
+      options: {
+        ...commonOpts,
+        scales: {
+          x: { ...commonOpts.scales.x, stacked: true },
+          y: {
+            ...commonOpts.scales.y,
+            stacked: true,
+            title: { display: true, text: '万円／年', color: c.text }
+          }
+        }
+      }
+    });
+
+    const td = result.taxDetailPack;
+    if (chartTaxDetail) chartTaxDetail.destroy();
+    chartTaxDetail = new Chart(document.getElementById('chartTaxDetail'), {
+      type: 'bar',
+      data: {
+        labels: result.ages,
+        datasets: [
+          { label: '所得税（自己納付）', data: toMan(td.taxDetailIncome), backgroundColor: c.tdInc, stack: 'td' },
+          { label: '譲渡税（20.315%統合）', data: toMan(td.taxDetailTransferUnified), backgroundColor: c.tdUnified, stack: 'td' },
+          { label: '住民税', data: toMan(td.taxDetailResident), backgroundColor: c.tdRes, stack: 'td' },
+          { label: '国民健康保険（均等・所得割統合）', data: toMan(td.taxDetailNhiMerged), backgroundColor: c.tdNhiM, stack: 'td' },
+          { label: '国民年金', data: toMan(td.taxDetailKokumin), backgroundColor: c.tdKok, stack: 'td' },
+          { label: '介護保険（40歳以上）', data: toMan(td.taxDetailCare), backgroundColor: c.tdCare, stack: 'td' }
+        ]
+      },
+      options: {
+        ...commonOpts,
+        plugins: {
+          ...commonOpts.plugins,
+          tooltip: {
+            mode: 'index',
+            intersect: false,
+            callbacks: taxDetailTooltipCallbacks()
+          }
+        },
+        scales: {
+          x: { ...commonOpts.scales.x, stacked: true },
+          y: {
+            ...commonOpts.scales.y,
+            stacked: true,
+            title: { display: true, text: '万円／年', color: c.text }
+          }
+        }
+      }
+    });
+
+    if (chartStack) chartStack.destroy();
+    chartStack = new Chart(document.getElementById('chartStack'), {
+      type: 'bar',
+      data: {
+        labels: result.ages,
+        datasets: [
+          { label: '生活費（基本）', data: toMan(result.livingArr), backgroundColor: c.living, stack: 's' },
+          { label: '娯楽費', data: toMan(result.leisureArr), backgroundColor: c.leisure, stack: 's' },
+          { label: '住居費', data: toMan(result.housingArr), backgroundColor: c.housing, stack: 's' },
+          { label: '特別支出', data: toMan(result.specialArr), backgroundColor: c.special, stack: 's' },
+          { label: '教育費', data: toMan(result.eduArr), backgroundColor: c.edu, stack: 's' },
+          { label: '税・社保（自己納付等）', data: toMan(result.taxSocArr), backgroundColor: c.tax, stack: 's' }
+        ]
+      },
+      options: {
+        ...commonOpts,
+        scales: {
+          x: { ...commonOpts.scales.x, stacked: true },
+          y: {
+            ...commonOpts.scales.y,
+            stacked: true,
+            title: { display: true, text: '万円／年', color: c.text }
+          }
+        }
+      }
+    });
+  }
+
+  function updateAuxiliaryDisplays() {
+    const n = (id) => parseFloat(document.getElementById(id)?.value) || 0;
+    const ni = (id) => parseInt(document.getElementById(id)?.value, 10) || 0;
+
+    const retireAge = ni('retireAge');
+    const career = ni('careerStartAge');
+    const fullRetireAge = Math.max(retireAge, ni('fullRetireAge'));
+    const postEmp = ni('postRetireEmpYears');
+    const empIns = document.getElementById('empIns')?.checked;
+    const spanPost = Math.max(0, fullRetireAge - retireAge);
+    const postWork = postEmp > 0 ? Math.min(postEmp, spanPost) : (empIns && spanPost > 0 ? spanPost : 0);
+    const cc = Math.min(3, Math.max(0, ni('childCount')));
+    let hasGrad = false;
+    for (let i = 0; i < cc; i++) {
+      const g = document.getElementById('child' + i + '_grad')?.value;
+      if (g && g !== 'none') hasGrad = true;
+    }
+    const careerEff = career + (hasGrad ? 2 : 0);
+    const empY = Math.max(0, retireAge - careerEff) + postWork;
+    const empMo = Math.max(0, Math.round(empY * 12));
+    document.getElementById('pensionEmpYearsDisplay').textContent = String(empY);
+
+    const workGrossMan = n('workGrossMan');
+    const overrideStd = n('pensionStdOverrideMan');
+    const firstSalaryMan = n('firstSalaryMan') > 0 ? n('firstSalaryMan') : 500;
+    const careerEffForAvg = career + (hasGrad ? 2 : 0);
+    const avgYen = lifetimeAvgStandardMonthlyYen({
+      currentAge: ni('currentAge'),
+      retireAge,
+      careerStartAge: careerEffForAvg,
+      firstSalaryMan,
+      workGrossMan,
+      pensionStdOverrideMan: overrideStd
+    });
+    const avgMan = avgYen / 10000;
+    document.getElementById('pensionStdDisplay').textContent =
+      avgMan > 0 ? avgMan.toLocaleString('ja-JP', { maximumFractionDigits: 2 }) : '—';
+
+    const grossYen = manToYen(n('retireGrossMan'));
+    const retireA = Math.max(20, ni('retireAge'));
+    const r = retireCashAndSelfSocial(grossYen, retireA, empIns, grossYen);
+    const thMan = r.takeHome / 10000;
+    document.getElementById('retireTakeHomePreview').textContent =
+      '推定年間手取り：' + (grossYen > 0 ? thMan.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) : '0') + ' 万円（現在価値・概算）';
+
+    const pensionYen = estimatePensionAnnualYen(
+      ni('pensionNatMonths'),
+      empMo,
+      avgYen,
+      ni('pensionAge')
+    );
+    document.getElementById('pensionPreview').textContent = formatManFromYen(pensionYen) + '／年（公的年金はインフレ非対応の名目）';
+  }
+
+  function update() {
+    updateAuxiliaryDisplays();
+    const result = simulate();
+    if (!result) return;
+
+    document.getElementById('sumDepletion').textContent =
+      result.depletionAge != null ? result.depletionAge + ' 歳' : '100歳まで枯渇なし';
+    document.getElementById('sum100').textContent = result.has100 && result.bal100 != null
+      ? formatManFromYen(result.bal100)
+      : '—';
+
+    renderCharts(result);
+  }
+
+  function initTheme() {
+    const saved = localStorage.getItem('firesim-theme');
+    if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark');
+    }
+    document.getElementById('themeLabel').textContent =
+      document.documentElement.classList.contains('dark') ? 'ライト' : 'ダーク';
+  }
+
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    document.documentElement.classList.toggle('dark');
+    const d = document.documentElement.classList.contains('dark');
+    localStorage.setItem('firesim-theme', d ? 'dark' : 'light');
+    document.getElementById('themeLabel').textContent = d ? 'ライト' : 'ダーク';
+    update();
+  });
+
+  document.getElementById('childCount').addEventListener('change', () => {
+    buildChildPanels();
+    update();
+  });
+
+  ['input', 'change'].forEach((ev) => {
+    document.getElementById('app').addEventListener(ev, (e) => {
+      if (e.target.matches('input, select')) update();
+    });
+  });
+
+  buildChildPanels();
+  initTheme();
+  update();
+})();
+  </script>
+</body>
+</html>
